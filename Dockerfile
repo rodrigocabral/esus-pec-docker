@@ -2,27 +2,19 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# 1. Configura locale pt_BR.UTF-8 e dependências básicas + fontes MS
+# 1. Configura locale pt_BR.UTF-8, Java 17 (OpenJDK), fontes MS e utilitários
 RUN apt-get update && apt-get install -y \
     locales \
     && locale-gen "pt_BR.UTF-8" \
     && dpkg-reconfigure --frontend=noninteractive locales \
     && apt-get install -y \
-    coreutils wget curl jq apt-utils gnupg2 software-properties-common file libfreetype6 ntp ttf-mscorefonts-installer fontconfig \
+    openjdk-17-jdk coreutils wget curl jq apt-utils gnupg2 software-properties-common file libfreetype6 ntp ttf-mscorefonts-installer fontconfig \
     && fc-cache -fv \
     && chmod -R 777 /usr/share/fonts/truetype/msttcorefonts \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# 2. Instala Amazon Corretto 17 LTS (Java)
-RUN wget -O - https://corretto.aws | gpg --dearmor -o /usr/share/keyrings/corretto-keyring.gpg \
-    && echo "deb [signed-by=/usr/share/keyrings/corretto-keyring.gpg] https://corretto.aws stable main" | tee /etc/apt/sources.list.d/corretto.list \
-    && apt-get update \
-    && apt-get install -y java-17-amazon-corretto-jdk \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
-
-# 3. Instala utilitários de sistema e postgresql-client
+# 2. Instala utilitários de sistema e postgresql-client
 RUN sed -i 's/# deb/deb/g' /etc/apt/sources.list \
     && apt-get update \
     && apt-get install --no-install-recommends -y \
@@ -30,7 +22,7 @@ RUN sed -i 's/# deb/deb/g' /etc/apt/sources.list \
     && apt-get clean \
     && rm -rf /usr/share/doc/* /usr/share/man/* /var/lib/apt/lists/* /tmp/* /var/tmp/*
 
-# 4. Mocks de systemd exigidos pelo instalador Linux do e-SUS PEC
+# 3. Mocks de systemd exigidos pelo instalador Linux do e-SUS PEC
 RUN mv /bin/ps /bin/ps.original \
     && printf '#!/bin/sh\nif [ "$1" = "--no-headers" ] && [ "$2" = "-o" ] && [ "$3" = "comm" ] && [ "$4" = "1" ]; then\n    echo "systemd (simulated: ps $@)"\nelse\n    /bin/ps.original "$@"\nfi\n' > /bin/ps \
     && chmod +x /bin/ps
@@ -42,7 +34,7 @@ RUN mv /usr/bin/file /usr/bin/file.original \
 RUN printf '#!/bin/sh\ncase "$1" in\n  start|stop|restart|status) exit 0 ;;\n  *) exit 0 ;;\nesac\n' > /bin/systemctl \
     && chmod +x /bin/systemctl
 
-# 5. Configura Timezone
+# 4. Configura Timezone
 ARG TZ=America/Sao_Paulo
 ENV TZ=${TZ}
 RUN apt-get update && apt-get install -y tzdata \
@@ -51,14 +43,14 @@ RUN apt-get update && apt-get install -y tzdata \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
-# 6. Prepara diretórios e copia os scripts do repositório
+# 5. Prepara diretórios e copia os scripts do repositório
 RUN mkdir -p /opt/e-SUS/webserver/chaves /backups /var/www/html
 WORKDIR /var/www/html
 
 COPY ./scripts/ ./scripts/
 RUN chmod +x ./scripts/*.sh
 
-# 7. Baixa o JAR do PEC (usa JAR_URL se informado nas variáveis do Railway, senão usa o script do repo)
+# 6. Baixa o JAR do PEC (usa JAR_URL se informado nas variáveis do Railway, senão usa o script do repo)
 ARG JAR_URL=""
 ENV JAR_FILENAME="esus-pec.jar"
 RUN if [ -n "$JAR_URL" ]; then \
@@ -70,7 +62,7 @@ RUN if [ -n "$JAR_URL" ]; then \
         mv eSUS-*Linux64.jar ${JAR_FILENAME}; \
     fi
 
-# 8. Copia arquivos auxiliares e backups opcionais sem quebrar o build
+# 7. Copia arquivos auxiliares e backups opcionais sem quebrar o build
 COPY ./scripts/install.sh ./install.sh
 COPY Dockerfile *.sq[l] *.backu[p] /backups/
 RUN rm -f /backups/Dockerfile
